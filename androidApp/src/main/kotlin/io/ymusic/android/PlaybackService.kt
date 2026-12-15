@@ -989,7 +989,17 @@ class PlaybackService : MediaLibraryService() {
 private fun PlayableItem.toMediaMetadata(context: android.content.Context): MediaMetadata {
     val builder = MediaMetadata.Builder()
         .setTitle(displayTitle)
-        .setArtist(displaySubtitle)
+        .setDurationMs(durationMs)
+    // Artist and album are separate fields here: a lock screen, a Bluetooth car and Android Auto
+    // print each on its own line, so a local item sends its tags apart instead of its joined
+    // "artist · album" subtitle as the artist (the notification splits them for the same reason).
+    when (this) {
+        is PlayableItem.LocalMedia -> builder
+            .setArtist(artist)
+            .setAlbumTitle(album)
+            .setAlbumArtist(artist)
+        else -> builder.setArtist(displaySubtitle)
+    }
     // A YouTube item exposes the stable mqdefault url derived from its video id — feed thumb
     // urls carry rotating signature params and expire inside long-lived session uris. Local
     // items already carry the stable art://pic/<id>.
