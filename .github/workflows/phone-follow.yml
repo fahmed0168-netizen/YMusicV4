@@ -25,6 +25,7 @@ jobs:
     timeout-minutes: 50
     env:
       YMUSIC_ARMV7_ONLY: '1'
+      YMUSIC_PHONE_FOLLOW_PREVIEW: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -70,16 +71,16 @@ jobs:
         with:
           path: ffmpeg-build/out/android-armeabi-v7a
           key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
-      - name: Assemble isolated debug APK
+      - name: Assemble isolated optimized APK
         working-directory: YMusicV4
         shell: bash
-        run: bash gradlew -I .github/ci/maven-mirror.init.gradle -PkmpTargets=host :androidApp:assembleDebug
+        run: bash gradlew -I .github/ci/maven-mirror.init.gradle -PkmpTargets=host -Pproduction=true :androidApp:assembleRelease
       - name: Verify signed APK, minimum SDK and native ABI
         working-directory: YMusicV4
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t apks < <(find androidApp/build/outputs/apk/debug -type f -name '*.apk')
+          mapfile -t apks < <(find androidApp/build/outputs/apk/release -type f -name '*.apk')
           test "${#apks[@]}" = 1
           buildtools="$ANDROID_HOME/build-tools/37.0.0"
           mkdir -p "$RUNNER_TEMP/phone-follow-android"
@@ -89,7 +90,17 @@ jobs:
           "$buildtools/aapt2" dump badging "$dest" > "$RUNNER_TEMP/phone-follow-android/apk-info.txt"
           grep -F "minSdkVersion:'24'" "$RUNNER_TEMP/phone-follow-android/apk-info.txt"
           grep -Fx "native-code: 'armeabi-v7a'" "$RUNNER_TEMP/phone-follow-android/apk-info.txt"
-          grep -F "package: name='io.ymusic.android.debug'" "$RUNNER_TEMP/phone-follow-android/apk-info.txt"
+          grep -F "package: name='io.ymusic.android.follow'" "$RUNNER_TEMP/phone-follow-android/apk-info.txt"
+          if grep -Fx 'application-debuggable' "$RUNNER_TEMP/phone-follow-android/apk-info.txt"; then exit 1; fi
+          python3 - "$dest" <<'PY'
+          import re, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              dex = [i for i in z.infolist() if re.fullmatch(r"classes(?:[0-9]+)?\.dex", i.filename)]
+              total = sum(i.file_size for i in dex)
+              assert 0 < total <= 24 * 1024 * 1024, total
+              assert any(b"YMusic Phone Follow v1" in z.read(i) for i in dex), "Phone Follow protocol missing"
+              print(f"Optimized DEX: {total} bytes in {len(dex)} file(s)")
+          PY
           (cd "$RUNNER_TEMP/phone-follow-android" && sha256sum YMusic-Phone-Follow-armv7.apk > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

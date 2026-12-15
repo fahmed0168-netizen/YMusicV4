@@ -13,11 +13,11 @@ The phone is the only playback controller while linked. The feature does not cop
 
 ## Build from source
 
-See [upstream build instructions](README.md) and [Rust desktop instructions](desktopRust/README.md). Use the FFmpeg source pin in `.github/workflows/release.yml`, checked out beside this tree as `ffmpeg-build`. Rebuild it for each target. The Android debugger build retains upstream's `.debug` application ID suffix, so it does not replace the official release. Only 32-bit ARM is needed on the target phone:
+See [upstream build instructions](README.md) and [Rust desktop instructions](desktopRust/README.md). Use the FFmpeg source pin in `.github/workflows/release.yml`, checked out beside this tree as `ffmpeg-build`. Rebuild it for each target. The optimized Android preview uses the `.follow` application ID suffix, so it does not replace the official release or the earlier debug preview. Only 32-bit ARM is needed on the target phone:
 
 ```bash
 # Bash on Android build host, after building FFmpeg for armeabi-v7a with the pinned NDK.
-YMUSIC_ARMV7_ONLY=1 ./gradlew :androidApp:assembleDebug -PkmpTargets=host
+YMUSIC_ARMV7_ONLY=1 YMUSIC_PHONE_FOLLOW_PREVIEW=1 ./gradlew :androidApp:assembleRelease -PkmpTargets=host -Pproduction=true
 ```
 
 For Windows x64 use a Windows host with MSYS2 MINGW64 and Rust's `x86_64-pc-windows-gnu` toolchain. Build the FFmpeg Windows x64 pack, then the engine bundles and desktop debug build:

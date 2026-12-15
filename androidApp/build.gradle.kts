@@ -45,6 +45,7 @@ base { archivesName.set("YMusic-$appVersionName") }
 // The ABIs every native the app needs — quickjs, mse, ffmpeg — is built for. A device on any other
 // ABI could install an APK carrying only some of them and crash at the first engine call.
 val appAbis = FfmpegBuild.ANDROID_ABIS
+val phoneFollowPreview = providers.environmentVariable("YMUSIC_PHONE_FOLLOW_PREVIEW").orNull == "1"
 
 android {
     namespace = "io.ymusic.android"
@@ -55,6 +56,7 @@ android {
 
     defaultConfig {
         applicationId = "io.ymusic.android"
+        manifestPlaceholders["phoneFollowAppLabel"] = "@string/app_name"
         minSdk = Versions.minSdk
         targetSdk = Versions.targetSdk
         versionCode = versionCodeOffset + baseVersionCode
@@ -106,6 +108,10 @@ android {
             applicationIdSuffix = ".debug"
         }
         release {
+            if (phoneFollowPreview) {
+                applicationIdSuffix = ".follow"
+                manifestPlaceholders["phoneFollowAppLabel"] = "YMusic Phone Follow"
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
