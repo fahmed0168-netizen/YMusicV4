@@ -265,7 +265,7 @@ fun App(
                     LocalLiveLocked provides liveLocked,
                     LocalLivePlay provides livePlay,
                 ) {
-                    AppRoot(graph, section, catalogue, uriFailures = uriHandler.failures, onSection = { section = it })
+                    AppRoot(graph, section, catalogue, uriFailures = uriHandler.failures, onLinkPc = onLinkPc, onSection = { section = it })
                 }
             }
         }
@@ -359,6 +359,7 @@ private fun AppRoot(
     section: AppSection,
     catalogue: (@Composable () -> Unit)?,
     uriFailures: Flow<String>,
+    onLinkPc: (() -> Unit)?,
     onSection: (AppSection) -> Unit,
 ) {
     // Set here, not by the branches below: one branch handing over to the other must not flash a hidden picture.
