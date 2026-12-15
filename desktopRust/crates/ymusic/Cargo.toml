@@ -94,6 +94,8 @@ calloop-wayland-source = { version = "0.4.1", features = ["log"] }
 [features]
 # Shipped builds (the packaging scripts' release profile), as the JVM app's -Pproduction.
 production = ["ym-common/production"]
+# Release shaders with preview data and taskbar identity kept separate from the official install.
+phone-follow-portable = []
 
 [lints]
 workspace = true

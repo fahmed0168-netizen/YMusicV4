@@ -129,6 +129,8 @@ pub fn boot_failed(log: &ym_common::log::Logger, error: &ym_engine::EngineError)
 /// shell link, which sets no environment.
 pub const DEV_DATA_DIR_ARG: &str = "--data-dir=";
 
+pub const PORTABLE_FOLLOW: bool = cfg!(all(windows, feature = "phone-follow-portable"));
+
 /// Set when the app quits: the `cancel` of every Library scan, so none outlives the quit.
 pub static QUITTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -137,7 +139,7 @@ const RUNTIME_SHUTDOWN_WAIT: std::time::Duration = std::time::Duration::from_sec
 
 fn main() {
     ym_i18n::use_system_locale();
-    let dev = cfg!(debug_assertions).then(crate::dev_instance::resolve);
+    let dev = (cfg!(debug_assertions) || PORTABLE_FOLLOW).then(crate::dev_instance::resolve);
     let data_dir = match &dev {
         Some(dev) => {
             crate::dev_instance::set_workspace(dev.workspace.clone());

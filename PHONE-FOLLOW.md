@@ -25,11 +25,11 @@ For Windows x64 use a Windows host with MSYS2 MINGW64 and Rust's `x86_64-pc-wind
 ```bash
 ./gradlew :engine-js:closureJs :engine-js:closurePlayerJs
 cd desktopRust
-cargo build -p ymusic
-tools/package-windows.sh --debug --no-build
+cargo build --release --locked -p ymusic --features production,phone-follow-portable
+tools/package-windows.sh --no-build
 ```
 
-Keep the DLLs and FFmpeg beside YMusic.exe. Debug uses separate app data by default. Use the upstream notes for any release signing or packaging. There is no reason to replace the official build to try a portable debug build.
+Keep the DLLs and FFmpeg beside YMusic.exe. This portable release includes the UI shaders and does not need the shader source or a developer SDK on the target PC. The portable feature keeps the preview data separate from the official install, so you can keep both apps. Use the upstream notes for any release signing or installer packaging.
 
 ## Verification
 

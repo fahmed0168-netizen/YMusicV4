@@ -167,6 +167,9 @@ pub fn set_dock_icon(_log: &Logger) {}
 /// and Jump List.
 #[cfg(target_os = "windows")]
 fn app_user_model_id() -> &'static str {
+    if crate::PORTABLE_FOLLOW {
+        return "io.ymusic.windows.phone-follow";
+    }
     static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     ID.get_or_init(|| match (cfg!(debug_assertions), crate::dev_instance::workspace()) {
         (false, _) => "io.ymusic.windows".to_owned(),
