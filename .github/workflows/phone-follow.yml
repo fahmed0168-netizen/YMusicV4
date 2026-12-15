@@ -75,6 +75,10 @@ jobs:
         working-directory: YMusicV4
         shell: bash
         run: bash gradlew -I .github/ci/maven-mirror.init.gradle -PkmpTargets=host -Pproduction=true :androidApp:assembleRelease
+      - name: Now Playing layout tests
+        working-directory: YMusicV4
+        shell: bash
+        run: bash gradlew -I .github/ci/maven-mirror.init.gradle -PkmpTargets=host :commonUi:jvmTest --tests 'io.ymusic.ui.NowPlayingLayoutTest'
       - name: Verify signed APK, minimum SDK and native ABI
         working-directory: YMusicV4
         shell: bash

@@ -494,6 +494,8 @@ pub struct Playback {
     ended_generation: Option<u64>,
     /// The video whose acknowledged load still waits for progress or details.
     load_timeout_video: Option<String>,
+    /// The video whose stalled load already got its one automatic retry on a fresh session.
+    stall_retry: Option<String>,
     _load_timeout: Option<Task<()>>,
     /// base.js's loudness gain for the presenting format, as pushed.
     gain: f32,
@@ -598,6 +600,7 @@ impl Playback {
             load_generation: 0,
             ended_generation: None,
             load_timeout_video: None,
+            stall_retry: None,
             _load_timeout: None,
             youtube_quality: VideoQualityState::empty(QUALITY_AUTO, QUALITY_AUTO),
             youtube_audio_tracks: AudioTrackState::default(),
@@ -2392,6 +2395,21 @@ impl Playback {
         }
     }
 
+    /// A stalled load (R90032) that a fresh session may still complete: reset, then load the same
+    /// item again, exactly as the error's Retry does.
+    fn retry_stalled_load(&mut self, video_id: &str, cx: &mut Context<Self>) {
+        self.loading_video = None;
+        self.load_timeout_video = None;
+        self._load_timeout = None;
+        self.reset_youtube(cx);
+        if self.current().and_then(QueueItem::video_id) == Some(video_id) {
+            self.load_current(cx);
+        } else {
+            // The queue moved on: the next load of this item happens when it comes back.
+            self.prepare_job = Some(video_id.to_owned());
+        }
+    }
+
     /// A session that can no longer play: the item fails with `needReset`, so the next load starts a
     /// new session.
     fn fail_session(&mut self, code: &str, cx: &mut Context<Self>) {
@@ -2419,10 +2437,20 @@ impl Playback {
                 {
                     return;
                 }
-                cx.global::<AppGraph>()
-                    .log
-                    .fork("playback")
-                    .warn(&format!("{LOAD_STALLED} load stalled: no progress or details for {video_id}"), None);
+                let log = cx.global::<AppGraph>().log.fork("playback");
+                // A stalled load is often a wedged session, not a dead item: the manual Retry that
+                // starts a fresh session always played, so do that once by itself before failing
+                // the item (issue #429: R90032 on every auto-advance to the next track).
+                if playback.stall_retry.as_deref() != Some(video_id.as_str()) {
+                    log.warn(
+                        &format!("{LOAD_STALLED} load stalled: no progress or details for {video_id}; retrying once on a fresh session"),
+                        None,
+                    );
+                    playback.stall_retry = Some(video_id.clone());
+                    playback.retry_stalled_load(&video_id, cx);
+                    return;
+                }
+                log.warn(&format!("{LOAD_STALLED} load stalled again: no progress or details for {video_id}"), None);
                 playback.fail_session(LOAD_STALLED, cx);
             })
             .ok();
@@ -2574,6 +2602,7 @@ impl Playback {
             if for_current {
                 if self.load_timeout_video == video_id {
                     self.load_timeout_video = None;
+                    self.stall_retry = None;
                 }
                 self.loading_video = None;
                 self.loaded_video = video_id;
@@ -2633,6 +2662,7 @@ impl Playback {
             if let Some(video_id) = text("videoId") {
                 if self.load_timeout_video.as_deref() == Some(video_id.as_str()) {
                     self.load_timeout_video = None;
+                    self.stall_retry = None;
                 }
                 self.details = Some(MediaDetails {
                     video_id,

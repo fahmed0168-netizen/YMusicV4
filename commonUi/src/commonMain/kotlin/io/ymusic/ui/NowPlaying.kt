@@ -485,8 +485,8 @@ fun NowPlayingScreen(
             val landscape = wide && maxWidth >= SideBySideMinWidth
             val toggleFullscreen = { fullscreen = !fullscreen }
             val toggleQueue = { queueShown = !queueShown }
-            when {
-                landscape && queueShown -> LandscapeNowPlaying(
+            when (nowPlayingLayout(wide, maxWidth, queueShown, fullscreen)) {
+                NowPlayingLayout.Split -> LandscapeNowPlaying(
                     graph,
                     coordinator,
                     onClose,
@@ -494,15 +494,15 @@ fun NowPlayingScreen(
                     onToggleFullscreen = toggleFullscreen,
                     onHideQueue = toggleQueue,
                 )
-                landscape || fullscreen -> VideoOnlyNowPlaying(
+                NowPlayingLayout.VideoOnly -> VideoOnlyNowPlaying(
                     graph,
                     coordinator,
                     fullscreen = fullscreen,
                     onToggleFullscreen = toggleFullscreen,
-                    onShowQueue = if (landscape) toggleQueue else null,
+                    onShowQueue = if (landscape && !fullscreen) toggleQueue else null,
                     onClose = if (fullscreen) null else onClose,
                 )
-                else -> PortraitNowPlaying(
+                NowPlayingLayout.Portrait -> PortraitNowPlaying(
                     graph,
                     coordinator,
                     onClose,
@@ -1041,6 +1041,33 @@ private fun queuePaneWidth(windowWidth: Dp): Dp = (windowWidth * 0.3f).coerceIn(
 /** Below this the queue pane would out-size the video, as on a phone's split-screen half, so video and
  *  queue stack. A full-screen 360×640dp phone in landscape still fits side by side. */
 private val SideBySideMinWidth = QueuePaneMinWidth * 2
+
+/** Which of the three Now Playing layouts a window gets. */
+internal enum class NowPlayingLayout {
+    /** Landscape with the queue: video on the left, the queue pane on the right. */
+    Split,
+
+    /** The video alone, edge to edge: landscape with the queue hidden, and every full screen. */
+    VideoOnly,
+
+    /** The stacked portrait/tablet column. */
+    Portrait,
+}
+
+/**
+ * The layout for a window [wide] (wider than tall) and [width] wide. Full screen wins over the
+ * landscape split: it means the video alone, so a phone or tablet held sideways shows no queue pane
+ * until the user leaves full screen (issue #407).
+ */
+internal fun nowPlayingLayout(wide: Boolean, width: Dp, queueShown: Boolean, fullscreen: Boolean): NowPlayingLayout {
+    val landscape = wide && width >= SideBySideMinWidth
+    return when {
+        fullscreen -> NowPlayingLayout.VideoOnly
+        landscape && queueShown -> NowPlayingLayout.Split
+        landscape -> NowPlayingLayout.VideoOnly
+        else -> NowPlayingLayout.Portrait
+    }
+}
 
 /** Most of a wider-than-tall window's height the stacked video may take, so the list below stays usable. */
 private const val WideStackedVideoShare = 0.6f
