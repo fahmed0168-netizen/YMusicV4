@@ -881,6 +881,38 @@ impl SettingsView {
     }
 }
 
+#[cfg(target_os = "windows")]
+fn phone_pairing_panel(code: &str, cx: &App) -> Div {
+    let (address, short) = code.split_once('/').unwrap_or((code, ""));
+    let payload = format!("ymf2://{code}");
+    let qr = qrcode::QrCode::new(payload.as_bytes()).ok().map(|qr| {
+        let side = qr.width();
+        let colors = qr.to_colors();
+        let cell = (228.0 / (side + 8) as f32).floor().max(4.0);
+        let mut grid = v_flex().id("phone-follow-qr").role(Role::Image).aria_label("Phone Follow pairing QR").p(px(4.0 * cell)).bg(white());
+        for y in 0..side {
+            let mut line = h_flex();
+            for x in 0..side {
+                line = line.child(div().size(px(cell)).flex_shrink_0()
+                    .when(colors[y * side + x] == qrcode::Color::Dark, |module| module.bg(black())));
+            }
+            grid = grid.child(line);
+        }
+        grid.into_any_element()
+    });
+    let theme = cx.theme();
+    let instructions = if qr.is_some() { "On your phone: Settings > Link to PC > Scan QR." }
+        else { "On your phone: Settings > Link to PC > Enter manually." };
+    v_flex().w_full().items_center().gap_2().px_4().py_4()
+        .child(div().text_base().font_semibold().child("Pair your phone"))
+        .child(div().text_sm().text_color(theme.muted_foreground).child(instructions))
+        .when_some(qr, |panel, qr| panel.child(qr))
+        .child(div().text_sm().child(format!("PC address: {address}")))
+        .child(div().text_sm().font_semibold().child(format!("Pairing code: {short}")))
+        .child(Button::new("copy-phone-follow-link").ghost().label("Copy pairing link")
+            .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(payload.clone()))))
+}
+
 impl Render for SettingsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::shell::track_scroll(&self.scroll, cx);
@@ -1112,10 +1144,16 @@ impl Render for SettingsView {
         let phone_rows = {
             let follow = self.phone_follow.read(cx);
             let label = follow.label().to_owned();
-            let action = if follow.active() { "Disconnect" } else { "Start pairing" };
+            let pairing = follow.pairing_code().map(str::to_owned);
+            let action = if pairing.is_some() { "Stop pairing" } else if follow.active() { "Disconnect" } else { "Start pairing" };
             let button = button_row("phone-follow", action, Some(label), chevron(cx), cx)
                 .on_click(cx.listener(|view, _, _, cx| view.phone_follow.update(cx, |follow, cx| follow.toggle(cx))));
-            vec![self.wide(self.focus.row_button(next(), button, cx))]
+            let mut rows = Vec::new();
+            if let Some(pairing) = pairing {
+                rows.push(self.wide(phone_pairing_panel(&pairing, cx)));
+            }
+            rows.push(self.wide(self.focus.row_button(next(), button, cx)));
+            rows
         };
         let privacy = vec![
             self.toggle(next(), CRASH_REPORTS_KEY, t(Str::SettingsCrashReports), t(Str::SettingsCrashReportsHint), cx),

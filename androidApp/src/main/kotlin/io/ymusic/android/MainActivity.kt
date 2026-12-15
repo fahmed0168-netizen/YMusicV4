@@ -632,7 +632,7 @@ class MainActivity : FragmentActivity() {
                     var showPhoneFollow by remember { mutableStateOf(false) }
                     App(graph!!, section, catalogueScreen, onLinkPc = { showPhoneFollow = true })
                     if (showPhoneFollow) {
-                        PhoneFollowDialog((application as YMusicApplication).phoneFollow, graph!!.player) { showPhoneFollow = false }
+                        PhoneFollowDialog((application as YMusicApplication).phoneFollow, graph!!.player, scanCode = scanQr) { showPhoneFollow = false }
                     }
                 }
             }

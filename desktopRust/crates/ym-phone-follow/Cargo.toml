@@ -6,4 +6,5 @@ license.workspace = true
 publish = false
 
 [dependencies]
+base64 = "0.22.1"
 ring = "0.17.14"

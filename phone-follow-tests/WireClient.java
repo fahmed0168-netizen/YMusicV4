@@ -11,7 +11,7 @@ import java.nio.file.Paths;
 public final class WireClient {
     public static void main(String[] args) throws Exception {
         String code = new String(Files.readAllBytes(Paths.get(args[0])), StandardCharsets.US_ASCII).trim();
-        PhoneFollowWire.Pair pair = PhoneFollowWire.parse(code);
+        PhoneFollowWire.Pair pair = PhoneFollowWire.parse("ymf2://" + code);
         try (Socket socket = new Socket()) {
             socket.connect(pair.address, 1800);
             socket.setSoTimeout(2000);

@@ -109,8 +109,8 @@ android {
         }
         release {
             if (phoneFollowPreview) {
-                applicationIdSuffix = ".follow"
-                manifestPlaceholders["phoneFollowAppLabel"] = "YMusic Phone Follow"
+                applicationIdSuffix = ".follow.qr"
+                manifestPlaceholders["phoneFollowAppLabel"] = "YMusic Phone Follow QR"
             }
             isMinifyEnabled = true
             isShrinkResources = true

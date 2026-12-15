@@ -19,9 +19,10 @@ import javax.crypto.spec.SecretKeySpec;
 
 /** Wire-only code. The user's track ID is encrypted and sent only to the paired listener. */
 final class PhoneFollowWire {
-    private static final byte[] MAGIC = "YMF1".getBytes(StandardCharsets.US_ASCII);
-    private static final byte[] CONTEXT = "YMusic Phone Follow v1".getBytes(StandardCharsets.US_ASCII);
-    private static final Pattern CODE = Pattern.compile("(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3}):(\\d{1,5})/([a-fA-F0-9]{32})");
+    private static final byte[] MAGIC = "YMF2".getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] CONTEXT = "YMusic Phone Follow v2".getBytes(StandardCharsets.US_ASCII);
+    private static final Pattern CODE = Pattern.compile("(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3}):(\\d{1,5})/([A-Za-z0-9_-]{12})");
+    private static final String BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     private static final Pattern VIDEO = Pattern.compile("[A-Za-z0-9_-]{11}");
     private static final SecureRandom RANDOM = new SecureRandom();
     private final DataInputStream input;
@@ -37,7 +38,9 @@ final class PhoneFollowWire {
 
     static Pair parse(String text) throws IOException {
         if (text.length() > 80) throw new IOException("Invalid pairing code");
-        Matcher match = CODE.matcher(text.trim());
+        String value = text.trim();
+        if (value.startsWith("ymf2://")) value = value.substring(7);
+        Matcher match = CODE.matcher(value);
         if (!match.matches()) throw new IOException("Enter the address and code displayed on the PC");
         byte[] ip = new byte[4];
         for (int i = 0; i < 4; i++) {
@@ -50,9 +53,16 @@ final class PhoneFollowWire {
         if ((!address.isSiteLocalAddress() && !address.isLinkLocalAddress()) || port < 1 || port > 65535) {
             throw new IOException("Use a private Wi-Fi address");
         }
-        byte[] secret = new byte[16];
-        String hex = match.group(6);
-        for (int i = 0; i < secret.length; i++) secret[i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
+        // java.util.Base64 is not available on Android 7. These three blocks have no padding.
+        byte[] secret = new byte[9];
+        String code = match.group(6);
+        for (int i = 0; i < 3; i++) {
+            int value24 = 0;
+            for (int j = 0; j < 4; j++) value24 = (value24 << 6) | BASE64.indexOf(code.charAt(i * 4 + j));
+            secret[i * 3] = (byte) (value24 >>> 16);
+            secret[i * 3 + 1] = (byte) (value24 >>> 8);
+            secret[i * 3 + 2] = (byte) value24;
+        }
         return new Pair(new InetSocketAddress(address, port), secret);
     }
 

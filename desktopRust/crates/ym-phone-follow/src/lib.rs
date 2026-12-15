@@ -7,13 +7,16 @@ use std::{
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use ring::{aead, hmac, rand::{SecureRandom, SystemRandom}};
 
-const MAGIC: &[u8; 4] = b"YMF1";
-const CONTEXT: &[u8] = b"YMusic Phone Follow v1";
+const MAGIC: &[u8; 4] = b"YMF2";
+const CONTEXT: &[u8] = b"YMusic Phone Follow v2";
 const TIMEOUT: Duration = Duration::from_secs(3);
 const PAIR_WINDOW: Duration = Duration::from_secs(180);
 const RECONNECT_WINDOW: Duration = Duration::from_secs(30);
+const INVALID_LIMIT: u8 = 8;
+const INVALID_DELAY: Duration = Duration::from_millis(500);
 pub const MAX_POSITION_MS: i64 = 24 * 60 * 60 * 1000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,6 +44,7 @@ pub enum Link {
     Pairing,
     Linked(Option<(Playback, Instant)>),
     Reconnecting,
+    TooManyAttempts,
     Closed,
 }
 
@@ -51,8 +55,8 @@ pub struct Listener {
     _worker: JoinHandle<()>,
 }
 
-fn random() -> io::Result<[u8; 16]> {
-    let mut value = [0; 16];
+fn random<const N: usize>() -> io::Result<[u8; N]> {
+    let mut value = [0; N];
     SystemRandom::new().fill(&mut value).map_err(|_| invalid("Secure random unavailable"))?;
     Ok(value)
 }
@@ -71,36 +75,43 @@ impl Listener {
         let listener = TcpListener::bind((ip, 0))?;
         listener.set_nonblocking(true)?;
         let port = listener.local_addr()?.port();
-        let secret = random()?;
-        let key = secret.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        // 72 bits of fresh, random secret in 12 Base64url characters. Not a PIN.
+        let secret = random::<9>()?;
+        let key = URL_SAFE_NO_PAD.encode(secret);
         let code = format!("{ip}:{port}/{key}");
         let state = Arc::new(Mutex::new(Link::Pairing));
         let stop = Arc::new(AtomicBool::new(false));
         let (status, cancel) = (state.clone(), stop.clone());
         let worker = thread::Builder::new().name("ym-phone-follow".into()).spawn(move || {
             let mut deadline = Instant::now() + PAIR_WINDOW;
-            let mut paired = false;
+            let mut failures = 0;
             let mut phone_address = None;
             while !cancel.load(Ordering::Relaxed) && Instant::now() < deadline {
                 match listener.accept() {
                     Ok((mut socket, peer)) if local_peer(peer) && phone_address.is_none_or(|address| peer.ip() == address) => {
                         let authenticated = std::cell::Cell::new(false);
-                        let result = stream(&mut socket, &secret, &cancel, &authenticated, |playback| {
+                        let result = stream(&mut socket, &secret, deadline, &cancel, &authenticated, |playback| {
                             *status.lock().unwrap() = Link::Linked(playback.map(|playback| (playback, Instant::now())));
                         });
                         if authenticated.get() {
                             phone_address = Some(peer.ip());
-                            paired = true;
+                            failures = 0;
                             deadline = Instant::now() + RECONNECT_WINDOW;
                             *status.lock().unwrap() = if result.is_ok() { Link::Closed } else { Link::Reconnecting };
                             if result.is_ok() { break; }
+                        } else {
+                            failures += 1;
+                            if failures >= INVALID_LIMIT {
+                                *status.lock().unwrap() = Link::TooManyAttempts;
+                                return;
+                            }
+                            thread::sleep(INVALID_DELAY);
                         }
                     }
                     Ok(_) => {}
                     Err(error) if error.kind() == io::ErrorKind::WouldBlock => thread::sleep(Duration::from_millis(80)),
                     Err(_) => break,
                 }
-                if !paired && Instant::now() >= deadline { break; }
             }
             *status.lock().unwrap() = Link::Closed;
         })?;
@@ -118,7 +129,7 @@ fn local_peer(peer: SocketAddr) -> bool {
     peer.ip().is_loopback() || matches!(peer, SocketAddr::V4(v4) if v4.ip().is_private() || v4.ip().is_link_local())
 }
 
-fn session_key(secret: &[u8; 16], server: &[u8; 16], phone: &[u8; 16]) -> aead::LessSafeKey {
+fn session_key(secret: &[u8], server: &[u8; 16], phone: &[u8; 16]) -> aead::LessSafeKey {
     let master = hmac::Key::new(hmac::HMAC_SHA256, secret);
     let mut hash = hmac::Context::with_key(&master);
     hash.update(CONTEXT);
@@ -174,7 +185,8 @@ fn read_frame(socket: &mut TcpStream, key: &aead::LessSafeKey, seq: u64) -> io::
 
 fn stream(
     socket: &mut TcpStream,
-    secret: &[u8; 16],
+    secret: &[u8; 9],
+    pairing_deadline: Instant,
     cancel: &AtomicBool,
     authenticated: &std::cell::Cell<bool>,
     mut update: impl FnMut(Option<Playback>),
@@ -183,7 +195,7 @@ fn stream(
     socket.set_nonblocking(false)?;
     socket.set_write_timeout(Some(TIMEOUT))?;
     socket.set_nodelay(true)?;
-    let server = random()?;
+    let server = random::<16>()?;
     let mut greeting = [0; 20];
     greeting[..4].copy_from_slice(MAGIC);
     greeting[4..].copy_from_slice(&server);
@@ -192,6 +204,9 @@ fn stream(
     read_bounded(socket, &mut phone)?;
     let key = session_key(secret, &server, &phone);
     let first = read_frame(socket, &key, 0)?.ok_or_else(|| invalid("Missing first playback update"))?;
+    if cancel.load(Ordering::Relaxed) || Instant::now() >= pairing_deadline {
+        return Err(invalid("Pairing has ended"));
+    }
     let mut ack = Vec::new();
     key.seal_in_place_append_tag(nonce(1, 0), aead::Aad::from(CONTEXT), &mut ack)
         .map_err(|_| invalid("Pairing acknowledgment unavailable"))?;
@@ -226,11 +241,32 @@ mod tests {
     }
 
     #[test]
+    fn wrong_codes_close_pairing() {
+        let server = Listener::bind(Ipv4Addr::LOCALHOST).unwrap();
+        let (addr, _) = server.code.split_once('/').unwrap();
+        for _ in 0..INVALID_LIMIT {
+            let mut socket = TcpStream::connect(addr).unwrap();
+            socket.set_read_timeout(Some(Duration::from_secs(4))).unwrap();
+            let mut greeting = [0; 20];
+            socket.read_exact(&mut greeting).unwrap();
+            socket.write_all(&[0; 16 + 37]).unwrap();
+            assert!(!matches!(socket.read(&mut [0; 1]), Ok(1)), "invalid code was acknowledged");
+        }
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !matches!(server.state(), Link::TooManyAttempts) && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(matches!(server.state(), Link::TooManyAttempts));
+    }
+
+    #[test]
     fn playback_and_replay_rejection() {
         let ip = Ipv4Addr::LOCALHOST;
         let server = Listener::bind(ip).unwrap();
         let (addr, text) = server.code.split_once('/').unwrap();
-        let secret = std::array::from_fn(|i| u8::from_str_radix(&text[i*2..i*2+2], 16).unwrap());
+        assert_eq!(text.len(), 12);
+        let secret = URL_SAFE_NO_PAD.decode(text).unwrap();
+        assert_eq!(secret.len(), 9);
         let mut sock = TcpStream::connect(addr).unwrap();
         sock.set_read_timeout(Some(TIMEOUT)).unwrap();
         let mut greeting = [0; 20];

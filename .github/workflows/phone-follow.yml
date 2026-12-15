@@ -90,7 +90,7 @@ jobs:
           "$buildtools/aapt2" dump badging "$dest" > "$RUNNER_TEMP/phone-follow-android/apk-info.txt"
           grep -F "minSdkVersion:'24'" "$RUNNER_TEMP/phone-follow-android/apk-info.txt"
           grep -Fx "native-code: 'armeabi-v7a'" "$RUNNER_TEMP/phone-follow-android/apk-info.txt"
-          grep -F "package: name='io.ymusic.android.follow'" "$RUNNER_TEMP/phone-follow-android/apk-info.txt"
+          grep -F "package: name='io.ymusic.android.follow.qr'" "$RUNNER_TEMP/phone-follow-android/apk-info.txt"
           if grep -Fx 'application-debuggable' "$RUNNER_TEMP/phone-follow-android/apk-info.txt"; then exit 1; fi
           python3 - "$dest" <<'PY'
           import re, sys, zipfile
@@ -98,7 +98,7 @@ jobs:
               dex = [i for i in z.infolist() if re.fullmatch(r"classes(?:[0-9]+)?\.dex", i.filename)]
               total = sum(i.file_size for i in dex)
               assert 0 < total <= 24 * 1024 * 1024, total
-              assert any(b"YMusic Phone Follow v1" in z.read(i) for i in dex), "Phone Follow protocol missing"
+              assert any(b"YMusic Phone Follow v2" in z.read(i) for i in dex), "Phone Follow protocol missing"
               print(f"Optimized DEX: {total} bytes in {len(dex)} file(s)")
           PY
           (cd "$RUNNER_TEMP/phone-follow-android" && sha256sum YMusic-Phone-Follow-armv7.apk > SHA256SUMS)
@@ -173,6 +173,10 @@ jobs:
       - name: Install Rust GNU toolchain
         shell: bash
         run: rustup toolchain install "$RUST_VERSION-x86_64-pc-windows-gnu" --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: YMusicV4/desktopRust -> target
+          key: phone-follow-windows-release
       - name: Find Windows SDK shader compiler
         shell: pwsh
         run: |

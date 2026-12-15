@@ -3,7 +3,7 @@
 use std::{net::{IpAddr, UdpSocket}, time::{Duration, Instant}};
 use gpui_kit::*;
 use ym_phone_follow::{Link, Listener, Playback as PhoneState};
-use crate::playback::{Playback, QueueItem, Source};
+use crate::playback::{Playback, QueueItem};
 
 pub const QUEUE_ID: &str = "phone-follow";
 const CHECK: Duration = Duration::from_millis(250);
@@ -29,6 +29,12 @@ impl PhoneFollow {
 
     pub fn label(&self) -> &str { &self.label }
 
+    pub fn pairing_code(&self) -> Option<&str> {
+        let listener = self.listener.as_ref()?;
+        matches!(listener.state(), Link::Pairing).then_some(listener.code.as_str())
+    }
+
+
     pub fn toggle(&mut self, cx: &mut Context<Self>) {
         if self.active() {
             self.finish("Disconnected", cx);
@@ -47,8 +53,7 @@ impl PhoneFollow {
             Ok(listener) => listener,
             Err(_) => { self.set_label("No private LAN address. Check Wi-Fi or your VPN.", cx); return; }
         };
-        // The code contains a 128-bit random secret. Don't copy it to the clipboard or logs.
-        self.set_label(&listener.code, cx);
+        self.set_label("Waiting to pair. The code expires in three minutes.", cx);
         self.listener = Some(listener);
         self.poll = Some(cx.spawn(async move |this, cx| {
             loop {
@@ -86,6 +91,10 @@ impl PhoneFollow {
         }
         let Some(link) = self.listener.as_ref().map(Listener::state) else { return false; };
         match link {
+            Link::TooManyAttempts => {
+                self.finish("Too many attempts. Start pairing for a fresh code.", cx);
+                return false;
+            }
             Link::Closed => {
                 self.finish("Link ended. Start pairing for a new code.", cx);
                 return false;
