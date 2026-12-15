@@ -382,6 +382,8 @@ fn persistable<'queue>(
 /// The session of the persistable queue; `None` when there is no current item or nothing is kept
 /// (a ymix live queue keeps nothing).
 fn snapshot(playback: &Playback, playing: bool, temporary: &HashSet<PathBuf>) -> Option<Snapshot> {
+    #[cfg(target_os = "windows")]
+    if playback.queue_id == crate::phone_follow::QUEUE_ID { return None; }
     if playback.queue_id.starts_with(crate::ymix_live::YMIX_QUEUE_PREFIX) {
         return None;
     }

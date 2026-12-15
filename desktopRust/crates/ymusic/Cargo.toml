@@ -55,6 +55,7 @@ libc = "0.2"
 tray-icon = "0.21"
 
 [target.'cfg(target_os = "windows")'.dependencies]
+ym-phone-follow = { path = "../ym-phone-follow" }
 windows = { version = "0.62", features = [
     "Foundation",
     "Media",

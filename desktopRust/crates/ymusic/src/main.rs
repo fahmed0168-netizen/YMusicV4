@@ -65,6 +65,8 @@ mod search_filter;
 mod search_view;
 mod selection;
 mod settings_lists;
+#[cfg(target_os = "windows")]
+mod phone_follow;
 mod settings_view;
 mod shell;
 mod shortcuts;

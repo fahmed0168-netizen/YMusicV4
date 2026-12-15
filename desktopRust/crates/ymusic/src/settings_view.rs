@@ -525,6 +525,10 @@ pub struct SettingsView {
     scroll: ScrollHandle,
     focus: FocusList,
     _ymix_changed: Subscription,
+    #[cfg(target_os = "windows")]
+    phone_follow: Entity<crate::phone_follow::PhoneFollow>,
+    #[cfg(target_os = "windows")]
+    _phone_follow: Subscription,
 }
 
 impl EventEmitter<LocaleChanged> for SettingsView {}
@@ -536,8 +540,16 @@ impl SettingsView {
             Self::follow_ymix(cx);
             cx.notify();
         });
+        #[cfg(target_os = "windows")]
+        let phone_follow = cx.new(|_| crate::phone_follow::PhoneFollow::new(playback.clone()));
+        #[cfg(target_os = "windows")]
+        let follow_subscription = cx.observe(&phone_follow, |_, _, cx| cx.notify());
         let mut view = Self {
             playback,
+            #[cfg(target_os = "windows")]
+            phone_follow,
+            #[cfg(target_os = "windows")]
+            _phone_follow: follow_subscription,
             locales: None,
             locales_loading: false,
             cache_used: 0,
@@ -1096,6 +1108,15 @@ impl Render for SettingsView {
             vec![self.wide(self.focus.row_button(next(), account_row, cx))]
         });
 
+        #[cfg(target_os = "windows")]
+        let phone_rows = {
+            let follow = self.phone_follow.read(cx);
+            let label = follow.label().to_owned();
+            let action = if follow.active() { "Disconnect" } else { "Start pairing" };
+            let button = button_row("phone-follow", action, Some(label), chevron(cx), cx)
+                .on_click(cx.listener(|view, _, _, cx| view.phone_follow.update(cx, |follow, cx| follow.toggle(cx))));
+            vec![self.wide(self.focus.row_button(next(), button, cx))]
+        };
         let privacy = vec![
             self.toggle(next(), CRASH_REPORTS_KEY, t(Str::SettingsCrashReports), t(Str::SettingsCrashReportsHint), cx),
             self.toggle(next(), STATS_KEY, t(Str::SettingsStats), t(Str::SettingsStatsHint), cx),
@@ -1144,6 +1165,8 @@ impl Render for SettingsView {
             .child(section(t(Str::SettingsSectionPrivacy), privacy, cx))
             .child(section(t(Str::SettingsSectionAbout), about, cx))
             .child(section(t(Str::SettingsDebug), debug, cx));
+        #[cfg(target_os = "windows")]
+        let content = content.child(section("Phone Follow", phone_rows, cx));
         let content = self.focus.container(content, 0..stops.get(), cx);
 
         div().id("settings-scroll").size_full().overflow_y_scroll().track_scroll(&self.scroll).child(content)

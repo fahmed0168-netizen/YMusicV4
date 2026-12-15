@@ -9993,6 +9993,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ym-phone-follow"
+version = "0.1.0"
+dependencies = [
+ "ring",
+]
+
+[[package]]
 name = "ym-quickjs"
 version = "0.1.0"
 dependencies = [
@@ -10194,6 +10201,7 @@ dependencies = [
  "ym-image-loader",
  "ym-logstore",
  "ym-mse",
+ "ym-phone-follow",
  "ym-quickjs",
  "ym-remote-config",
  "ym-settings",

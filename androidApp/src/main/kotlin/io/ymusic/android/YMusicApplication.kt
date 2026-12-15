@@ -232,6 +232,7 @@ class YMusicApplication : Application() {
 
     /** Main-thread, app-lifetime scope for playback glue (service start, audio focus). */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + uncaught("app-main"))
+    internal val phoneFollow by lazy { PhoneFollowPublisher(this, appScope) }
 
     /** The home-screen player widgets; live once the graph is built. */
     val widgets: PlayerWidgets by lazy { PlayerWidgets(this, appScope, rootLogger.fork("widgets")) }

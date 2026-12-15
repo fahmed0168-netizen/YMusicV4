@@ -629,7 +629,11 @@ class MainActivity : FragmentActivity() {
                             pendingSection.value = null
                         }
                     }
-                    App(graph!!, section, catalogueScreen)
+                    var showPhoneFollow by remember { mutableStateOf(false) }
+                    App(graph!!, section, catalogueScreen, onLinkPc = { showPhoneFollow = true })
+                    if (showPhoneFollow) {
+                        PhoneFollowDialog((application as YMusicApplication).phoneFollow, graph!!.player) { showPhoneFollow = false }
+                    }
                 }
             }
             val notificationsOk = notificationsEnabled.value

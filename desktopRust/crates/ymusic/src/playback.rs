@@ -906,13 +906,27 @@ impl Playback {
         queue_id: String,
         cx: &mut Context<Self>,
     ) {
+        self.set_queue_with_intent(items, start_position_ms, queue_id, true, cx);
+    }
+
+    #[cfg(target_os = "windows")]
+    pub(crate) fn set_phone_follow_track(&mut self, video: String, position_ms: i64, playing: bool, cx: &mut Context<Self>) {
+        let item = QueueItem {
+            title: "From your phone".into(), source: Source::YouTube(video), artist: None,
+            duration_ms: None, duration_label: None, thumbs: Vec::new(), media_id: None,
+            history_code: None, youtube_vid: None, loudness_gain_db: None, live: false,
+        };
+        self.set_queue_with_intent(vec![item], position_ms, crate::phone_follow::QUEUE_ID.into(), playing, cx);
+    }
+
+    fn set_queue_with_intent(&mut self, items: Vec<QueueItem>, start_position_ms: i64, queue_id: String, playing: bool, cx: &mut Context<Self>) {
         self.attach_source(None);
         self.queue = items;
         self.index = 0;
         self.queue_id = queue_id;
         self.queue_revision += 1;
         self.nav.reset(self.index);
-        self.play_when_ready = true;
+        self.play_when_ready = playing;
         self.publish_queue(false, cx);
         if self.queue.is_empty() {
             self.stop_active(cx);

@@ -67,6 +67,8 @@ impl SponsorBlock {
         let Some(item) = playback.read(cx).current().cloned() else { return };
         let key = item.key();
         let live_locked = crate::ymix_live::live_locked(cx);
+        #[cfg(target_os = "windows")]
+        let live_locked = live_locked || playback.read(cx).queue_id == crate::phone_follow::QUEUE_ID;
         if self.armed_for.as_deref() == Some(key.as_str()) && self.live_locked == live_locked {
             return;
         }

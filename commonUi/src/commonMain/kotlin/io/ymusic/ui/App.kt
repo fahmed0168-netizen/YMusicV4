@@ -237,6 +237,7 @@ fun App(
     graph: AppGraph,
     sectionState: androidx.compose.runtime.MutableState<AppSection>,
     catalogue: (@Composable () -> Unit)? = null,
+    onLinkPc: (() -> Unit)? = null,
 ) {
     val tag by graph.uiLanguage.collectAsStateWithLifecycle()
     val themePref by remember(graph) { graph.settings.flow(AppSettings.theme) }.collectAsStateWithLifecycle()
@@ -1337,6 +1338,7 @@ private fun AppRoot(
                                                     graph,
                                                     signedIn = signedIn,
                                                     onLogin = openLogin,
+                                                    onLinkPc = onLinkPc,
                                                 )
                                                 AppSection.Feedback -> FeedbackScreen(graph, onDismiss = { onSection(AppSection.Discover) })
                                                 AppSection.Coffee -> ymix?.let { services -> key(services) { CoffeeScreen(graph, services) } }
