@@ -125,7 +125,7 @@ jobs:
             mingw-w64-x86_64-toolchain mingw-w64-x86_64-make
             mingw-w64-x86_64-nasm mingw-w64-x86_64-pkgconf
             mingw-w64-x86_64-meson mingw-w64-x86_64-ninja mingw-w64-x86_64-zlib
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         id: ffmpeg
         with:
           path: ffmpeg-build/out/windows-x86_64
@@ -135,6 +135,11 @@ jobs:
         shell: msys2 {0}
         working-directory: ffmpeg-build
         run: bash scripts/build-desktop.sh
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        with:
+          path: ffmpeg-build/out/windows-x86_64
+          key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
           distribution: temurin

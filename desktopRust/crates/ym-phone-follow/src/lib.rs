@@ -179,6 +179,8 @@ fn stream(
     authenticated: &std::cell::Cell<bool>,
     mut update: impl FnMut(Option<Playback>),
 ) -> io::Result<()> {
+    // Winsock can inherit nonblocking mode from the listening socket; Linux accept does not.
+    socket.set_nonblocking(false)?;
     socket.set_write_timeout(Some(TIMEOUT))?;
     socket.set_nodelay(true)?;
     let server = random()?;
@@ -230,6 +232,7 @@ mod tests {
         let (addr, text) = server.code.split_once('/').unwrap();
         let secret = std::array::from_fn(|i| u8::from_str_radix(&text[i*2..i*2+2], 16).unwrap());
         let mut sock = TcpStream::connect(addr).unwrap();
+        sock.set_read_timeout(Some(TIMEOUT)).unwrap();
         let mut greeting = [0; 20];
         sock.read_exact(&mut greeting).unwrap();
         assert_eq!(&greeting[..4], MAGIC);
@@ -244,14 +247,14 @@ mod tests {
         let mut ack = [0; 16];
         sock.read_exact(&mut ack).unwrap();
         assert!(key.open_in_place(nonce(1, 0), aead::Aad::from(CONTEXT), &mut ack).unwrap().is_empty());
-        for _ in 0..20 {
+        for _ in 0..200 {
             if matches!(server.state(), Link::Linked(Some(_))) { break; }
             thread::sleep(Duration::from_millis(10));
         }
         let Link::Linked(Some((state, _))) = server.state() else { panic!("missing state"); };
         assert_eq!(state, Playback { video: Some("M7lc1UVf-VE".into()), playing: true, position_ms: 42_000 });
         sock.write_all(&frame).unwrap();
-        for _ in 0..20 {
+        for _ in 0..200 {
             if matches!(server.state(), Link::Reconnecting) { break; }
             thread::sleep(Duration::from_millis(10));
         }
