@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: phone-follow-${{ github.ref }}
+  group: phone-follow-${{ github.sha }}
   cancel-in-progress: true
 
 env:
@@ -19,6 +19,7 @@ env:
 
 jobs:
   android:
+    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[windows-only]') }}
     name: Android ARMv7 APK
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -67,7 +68,7 @@ jobs:
       - name: Assemble isolated debug APK
         working-directory: YMusicV4
         shell: bash
-        run: bash gradlew -PkmpTargets=host :androidApp:assembleDebug
+        run: bash gradlew -I .github/ci/maven-mirror.init.gradle -PkmpTargets=host :androidApp:assembleDebug
       - name: Verify signed APK, minimum SDK and native ABI
         working-directory: YMusicV4
         shell: bash
@@ -93,6 +94,7 @@ jobs:
           retention-days: 14
 
   windows:
+    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[android-only]') }}
     name: Windows x64 portable
     runs-on: windows-2022
     timeout-minutes: 65
@@ -144,7 +146,7 @@ jobs:
       - name: Build the JavaScript bundles
         working-directory: YMusicV4
         shell: bash
-        run: bash gradlew :engine-js:closureJs :engine-js:closurePlayerJs
+        run: bash gradlew -I .github/ci/maven-mirror.init.gradle :engine-js:closureJs :engine-js:closurePlayerJs
       - name: Install Rust GNU toolchain
         shell: bash
         run: rustup toolchain install "$RUST_VERSION-x86_64-pc-windows-gnu" --profile minimal

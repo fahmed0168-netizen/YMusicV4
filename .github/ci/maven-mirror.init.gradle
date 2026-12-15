@@ -1,0 +1,14 @@
+// The public Cloud Storage mirror serves Maven Central artifacts. Project repository lists
+// are still added normally, including Google Maven for AndroidX and Gradle Plugin Portal.
+def centralMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+gradle.beforeSettings { settings ->
+    settings.pluginManagement.repositories.maven { url = centralMirror }
+    if (settings.settingsDir.name == 'buildSrc') settings.pluginManagement.repositories.gradlePluginPortal()
+    settings.dependencyResolutionManagement.repositories.maven { url = centralMirror }
+}
+
+gradle.beforeProject { project ->
+    project.buildscript.repositories.maven { url = centralMirror }
+    if (project.rootProject.name == 'buildSrc') project.repositories.maven { url = centralMirror }
+}
